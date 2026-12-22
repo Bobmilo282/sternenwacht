@@ -285,7 +285,8 @@ function zeichnen(dt) {
   }
   komp.render(dt);
   // Im Querformat steht das Ziel neben dem Tisch, denn die Leuchtanzeige wandert dort aus dem Bild
-  { const a = tafel.jetzt, t = a.text + '|' + a.zahl + '|' + a.farbe + '|' + a.tank; if (t !== seitenAlt) { seitenAlt = t; $('seite').style.color = a.farbe; $('seitenwort').textContent = a.text; $('seitenzahl').textContent = a.zahl || ''; $('seitentank').hidden = a.tank < 0; $('seitentank').firstChild.style.width = a.tank * 5 + '%'; } }
+  { const a = tafel.jetzt, t = a.text + '|' + a.zahl + '|' + a.farbe + '|' + a.tank; if (t !== seitenAlt) { seitenAlt = t; $('seite').style.color = a.farbe; $('seitenwort').textContent = a.text; { const w = $('seitenwort'), n = Math.max(1, ...w.textContent.split(/\s+/).map(t => t.length)); w.style.fontSize = n > 9 ? (9.5 / n).toFixed(2) + 'em' : ''; }      // lange Woerter kleiner, damit sie nicht in den Tisch ragen
+  $('seitenzahl').textContent = a.zahl || ''; $('seitentank').hidden = a.tank < 0; $('seitentank').firstChild.style.width = a.tank * 5 + '%'; } }
   // Anzeige; die Hilfe klappt beim Spielstart zu, damit sie die Leuchtanzeige nicht verdeckt
   $('ueber').hidden = !z.vorbei; $('seite').style.visibility = z.vorbei ? 'hidden' : ''; if (warVorbei && !z.vorbei) $('hilfe').hidden = true; if (!warVorbei && z.vorbei) vorbeiSeit = performance.now(); warVorbei = z.vorbei;
   $('punkte').textContent = z.punkte.toLocaleString('de-DE'); $('stand').innerHTML = z.vorbei ? (TOUCH ? 'Tippen: neues Spiel' : 'Leertaste: neues Spiel') : `Kugel ${z.kugel} · ${z.rangName}`;
