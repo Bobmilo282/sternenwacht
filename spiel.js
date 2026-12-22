@@ -1,6 +1,6 @@
 import { Ton } from './ton.js';
 import { Signal, Tafel } from './signal.js';
-import { TOUCH, finger, brummt } from './finger.js';
+import { TOUCH, APP, finger, brummt } from './finger.js';
 import * as THREE from 'three';
 import {GLTFLoader} from './lib/jsm/loaders/GLTFLoader.js';
 import {OrbitControls} from './lib/jsm/controls/OrbitControls.js';
@@ -53,7 +53,10 @@ const HOCH = [{name: 'Nah', weit: 26}, {name: 'Von oben', o: [48, 10]}, {name: '
 const QUER = [{name: 'Nah', o: [20, 13], voll: .64}, {name: 'Ganzer Tisch', o: [30, 16], v: 34}, {name: 'Flach', o: [10, 17], voll: .64}];
 let kameraNr = 3, handy = false, folge = 15, unterkante = 23.5, hochNr = +(localStorage.sternAnsicht ?? 0) % HOCH.length || 0;
 // Grafikstufen: beginnt mit der besten und geht nur so weit herunter, wie das Geraet es braucht
-const STUFEN = [{p: 3, a: 4, g: 1, s: 1}, {p: 2.25, a: 4, g: 1, s: 1}, {p: 1.75, a: 4, g: 1, s: 2}, {p: 1.5, a: 4, g: 1, s: 4}, {p: 1.35, a: 2, g: 0, s: 8}, {p: 1.2, a: 2, g: 0, s: 0}]; let stufe = 0;
+const STUFEN = [{p: 3, a: 4, g: 1, s: 1}, {p: 2.25, a: 2, g: 1, s: 4}, {p: 1.75, a: 2, g: 1, s: 4}, {p: 1.5, a: 2, g: 1, s: 4}, {p: 1.35, a: 2, g: 0, s: 8}, {p: 1.2, a: 2, g: 0, s: 0}];
+// Handys beginnen mit Stufe 1 (auf dem Pixel gemessen: glatt). Die passende Stufe merkt sich das Geraet; einmal in der Woche wird die naechstschoenere probiert
+const [gemerkt, gemerktAm] = (localStorage.sternStufe ?? '').split('|').map(Number), WOCHE = 7 * 864e5, probiert = gemerktAm > 0 && Date.now() - gemerktAm > WOCHE;
+let stufe = gemerktAm > 0 ? Math.max(0, Math.min(STUFEN.length - 1, gemerkt - (probiert ? 1 : 0))) : TOUCH ? 1 : 0, gespeichert = gemerktAm > 0 && !probiert ? gemerkt : -1;
 function stelle(n) { stufe = Math.min(STUFEN.length - 1, n); const s = STUFEN[stufe]; glanz.enabled = !!s.g; for (const t of [komp.renderTarget1, komp.renderTarget2]) if (t.samples !== s.a) { t.samples = s.a; t.dispose(); } groesse(); }
 function groesse() {
   let b = innerWidth, h = innerHeight; if (handy) b = Math.min(b, Math.round(h * 9 / 19.5));
@@ -89,7 +92,11 @@ function amHandy(dt, z) {
   const w = rahmen.clientWidth, h = rahmen.clientHeight; if (quer) kam.setViewOffset(w, h, -w * .06, 0, w, h); else kam.clearViewOffset();      // links ist Platz fuer das Missionsziel
   kam.updateProjectionMatrix();
 }
+// Liegt die Anzeige auf der Abdeckung, rueckt die Wasserwaage nach rechts daneben
+let tafelDa = false;
+function zeigeTafel(ja) { tafel.g.visible = ja; if (ja === tafelDa) return; tafelDa = ja; const v = ja ? 1 : -1; for (const n of ['Fest__Libelle', 'Blase']) { const q = teil(n); if (!q) continue; for (const ort of new Set([q.position, merke(q).p])) { ort.x += 3.08 * v; ort.z -= .37 * v; } } }
 function kamera(dt, z) {
+  zeigeTafel(!(TOUCH && kam.aspect >= 1) || z.vorbei);      // quer steht der Text links neben dem Tisch
   if (kameraNr === 3 && (TOUCH || kam.aspect < 0.75)) return amHandy(dt, z);
   const k = KAMERAS[kameraNr];
   if (k.folgt) {
@@ -177,7 +184,7 @@ for (let i = 0; i < 54; i++) { const u = i / 53; mm.makeTranslation((850 - 630 *
 const ton = new Ton(); let stumm = false;
 
 // ---------- Leuchtende Ziele und Leuchtanzeige
-const signal = new Signal(szene, teil), tafel = new Tafel(szene); for (const n of ['Fest__Gelb', 'Fest__Kartenpapier', 'Fest__Tinte', 'Fest__Tinte_rot']) { const o = teil(n); if (o) o.visible = false; } { for (const n of ['Fest__Libelle', 'Blase']) { const q = teil(n); if (q) { q.position.x += 3.25; q.position.z += .68; } } } tafel.hinweis = TOUCH ? 'TIPPEN' : 'LEERTASTE'; tafel.abschuss = TOUCH ? 'FINGER HALTEN' : 'LEERTASTE HALTEN';
+const signal = new Signal(szene, teil), tafel = new Tafel(szene); for (const n of ['Fest__Gelb', 'Fest__Kartenpapier', 'Fest__Tinte', 'Fest__Tinte_rot']) { const o = teil(n); if (o) o.visible = false; } tafel.hinweis = TOUCH ? 'TIPPEN' : 'LEERTASTE'; tafel.abschuss = TOUCH ? 'FINGER HALTEN' : 'LEERTASTE HALTEN';
 
 // ---------- Tasten
 const an = {l: false, r: false}; let zug = 0, zieht = false, selbst = false, z = null, stoss = [0, 0], pause = false;
@@ -197,7 +204,7 @@ addEventListener('blur', () => { an.l = an.r = zieht = false; });
 // ---------- Handy
 let vorbeiSeit = -9e9, angehalten = false; document.body.classList.toggle('touch', TOUCH); if (TOUCH) $('hilfe').hidden = true;
 const tilten = s => { S.ruetteln(s); stoss[0] += s * 0.22; stoss[1] -= 0.1; };
-function voll() { if (TOUCH && !document.fullscreenElement) document.documentElement.requestFullscreen?.({navigationUI: 'hide'})?.catch(() => {}); }
+function voll() { if (TOUCH && !APP && !document.fullscreenElement) document.documentElement.requestFullscreen?.({navigationUI: 'hide'})?.catch(() => {}); }
 function halte(ja) { angehalten = ja; an.l = an.r = zieht = false; zug = 0; ton.halt(ja); $('pause').classList.toggle('an', ja); $('pausentext').hidden = !ja; }
 finger($('bild'), {
   zustand: () => ({frei: maus.enabled, pause: angehalten, vorbei: !z || z.vorbei, bereit: z?.bereit, vorbeiSeit}), wecken: () => ton.wecken(), weiter: () => { halte(false); voll(); },
@@ -209,6 +216,8 @@ finger($('bild'), {
 let leer = false; addEventListener('keydown', e => { if (e.code === 'Space') leer = true; }, true); addEventListener('keyup', e => { if (e.code === 'Space') leer = false; });
 $('pause').onclick = () => { ton.wecken(); halte(!angehalten); }; $('tonknopf').onclick = () => { ton.wecken(); stumm = !stumm; ton.stumm(stumm); $('tonknopf').classList.toggle('aus', stumm); };
 let ansageZeit; $('ansicht').onclick = () => { hochNr = (hochNr + 1) % HOCH.length; localStorage.sternAnsicht = hochNr; const a = $('ansage'); a.textContent = (kam.aspect >= 1 ? QUER : HOCH)[hochNr].name; a.hidden = false; clearTimeout(ansageZeit); ansageZeit = setTimeout(() => { a.hidden = true; }, 1200); };
+// Zurueck-Taste in der App: haelt ein laufendes Spiel erst an (true), sonst darf das Fenster zugehen
+window.zurueck = () => { if (!z || z.vorbei || angehalten) return false; halte(true); return true; }; if (APP) { $('zeigen').style.display = 'none'; $('pausentext').firstElementChild.append(document.createElement('br'), 'Zurück-Taste: Spiel verlassen'); }
 document.addEventListener('visibilitychange', () => { if (document.hidden && z && !z.vorbei) halte(true); });
 function setzeKamera(n) { kameraNr = n; maus.enabled = n === 5; if (n === 5) { maus.target.set(5, 0, 12); } }
 // Der kleine Stern oben klappt die Knoepfe zum Vorfuehren auf; am Handy gehen sie nach der Wahl wieder zu, damit man den Effekt sieht
@@ -220,7 +229,7 @@ autoKnopf.onclick = () => { spieltSelbst(!selbst); if (angehalten) halte(false);
 function autoSpiel(dt) { if (!selbst) return; wartet = z.vorbei || z.bereit ? wartet + dt : 0; if (z.vorbei && wartet > 3) { S.start(); wartet = 0; } else if (z.bereit && !z.vorbei && wartet > 1.2) { S.feder(.8 + Math.random() * .2); wartet = 0; } }
 for (const [t, w] of [['Raffke greift an', 'raffke'], ['Schwarzes Loch', 'loch'], ['Meteorit', 'meteor'], ['Schutzschild', 'schild'], ['Zusatz-Flipper', 'flipper'], ['Planet lädt', 'planet'], ['Zweite Kugel', 'kugeln']]) { const b = document.createElement('button'); b.textContent = t; b.onclick = () => { S.probe(w); b.blur(); }; $('proben').append(b); }
 for (const n of Object.keys(bilder)) { const b = document.createElement('button'); b.textContent = n[0] + n.slice(1).toLowerCase(); b.onclick = () => { wecken(n); b.blur(); }; $('proben').append(b); }
-addEventListener('resize', groesse); groesse();
+addEventListener('resize', groesse); stelle(stufe);
 
 // ---------- Bild fuer Bild
 let zugB = 0, zugV = 0; const druck = [0, 0], tastenM = ['L', 'R'].map(n => { let m; teil('Taste' + n)?.traverse(o => { if (o.isMesh && o.material.name === 'Taste_' + n) m = o.material; }); return m; });
@@ -291,21 +300,23 @@ function zeichnen(dt) {
   $('ueber').hidden = !z.vorbei; $('seite').style.visibility = z.vorbei ? 'hidden' : ''; if (warVorbei && !z.vorbei) $('hilfe').hidden = true; if (!warVorbei && z.vorbei) vorbeiSeit = performance.now(); warVorbei = z.vorbei;
   $('punkte').textContent = z.punkte.toLocaleString('de-DE'); $('stand').innerHTML = z.vorbei ? (TOUCH ? 'Tippen: neues Spiel' : 'Leertaste: neues Spiel') : `Kugel ${z.kugel} · ${z.rangName}`;
 }
-let alt = performance.now(), mess = {n: 0, t: 0, fps: 0};
-// Zwei Sekunden hintereinander unter 56 Bildern: eine Grafikstufe tiefer. Hilft das nicht, liegt es nicht an der Grafik: zurueck zur schoeneren Stufe und so lassen
-let zaeh = -3, davor = null, festBis = 0;
+let alt = performance.now(), mess = {n: 0, t: 0, lang: 0, fps: 0, anteil: 0};
+// Gezaehlt werden die verspaeteten Bilder (laenger als 21 ms), denn die sieht man als Ruckeln, auch wenn der Durchschnitt noch gut aussieht.
+// Ruckelt es, geht es Stufe fuer Stufe hinunter, bis es glatt laeuft. Hilft selbst die unterste nichts, liegt es nicht an der Grafik: zurueck zum Anfang
+let schonzeit = 3, schlecht = 0, gut = 0, anfang = null, festBis = 0;
 function passeAn() {
-  if (document.hidden || angehalten) { zaeh = -2; davor = null; return; } if (zaeh < 0) { zaeh++; return; }
-  if (davor) { const besser = mess.fps > davor.fps * 1.08; if (!besser) { stelle(davor.stufe); festBis = performance.now() + 90000; } davor = null; zaeh = -1; return; }
-  zaeh = mess.fps < 56 ? zaeh + 1 : 0; if (zaeh < 2 || performance.now() < festBis) return;
-  let n = stufe + 1; const wirkt = q => JSON.stringify({...STUFEN[q], p: Math.min(devicePixelRatio, STUFEN[q].p)}); while (n < STUFEN.length && wirkt(n) === wirkt(stufe)) n++; if (n >= STUFEN.length) return;
-  davor = {fps: mess.fps, stufe}; stelle(n); zaeh = -2;
+  if (document.hidden || angehalten) { schonzeit = 2; schlecht = gut = 0; return; } if (schonzeit > 0) { schonzeit--; return; }
+  if (mess.anteil <= .06) { schlecht = 0; if (++gut === 4 && festBis < Infinity) { anfang = null; if (stufe !== gespeichert) { gespeichert = stufe; localStorage.sternStufe = stufe + '|' + Date.now(); } } return; }
+  gut = 0; schlecht += mess.anteil > .25 ? 2 : 1; if (schlecht < 2 || performance.now() < festBis) return;
+  schlecht = 0; anfang ??= {fps: mess.fps, stufe}; let n = stufe + 1; const wirkt = q => JSON.stringify({...STUFEN[q], p: Math.min(devicePixelRatio, STUFEN[q].p)}); while (n < STUFEN.length && wirkt(n) === wirkt(stufe)) n++;
+  if (n < STUFEN.length) { stelle(n); schonzeit = 1; return; }
+  if (mess.fps < anfang.fps * 1.08) stelle(anfang.stufe); anfang = null; festBis = performance.now() + 90000; schonzeit = 1;
 }
 function lauf(jetzt) {
-  requestAnimationFrame(lauf); const dt = Math.min(0.05, (jetzt - alt) / 1000); alt = jetzt; if (pause) return;
-  mess.n++; mess.t += dt; if (mess.t > 1) { mess.fps = mess.n / mess.t; mess.n = mess.t = 0; passeAn(); }
+  requestAnimationFrame(lauf); const abstand = jetzt - alt, dt = Math.min(0.05, abstand / 1000); alt = jetzt; if (pause) return;
+  mess.n++; mess.t += abstand / 1000; if (abstand > 21) mess.lang++; if (mess.t > 1) { mess.fps = mess.n / mess.t; mess.anteil = mess.lang / mess.n; mess.n = mess.t = mess.lang = 0; passeAn(); }
   if (angehalten) { kamera(dt, z); komp.render(dt); return; }
   z = JSON.parse(S.schritt(dt, an.l, an.r, selbst)); autoSpiel(dt); if (TOUCH) for (const [n] of z.er) if (n === 'pilz' || n === 'schleuder' || n === 'krater') { brummt(10); break; } ton.bild(z, dt, zug); zeichnen(dt);
 }
-window.spiel = {komp, set glanzMax(v) { glanzMax = v; groesse(); }, finger, stelle, get stufe() { return stufe; }, hoch: n => { hochNr = n; }, signal, tafel, ton, tasten: (l, q, f) => { an.l = l; an.r = q; zieht = f; }, S, szene, kam, KAMERAS, glanz, r, setzeKamera, wecken, teil, lampen, get z() { return z; }, get fps() { return mess.fps; }, selbst: v => spieltSelbst(v), handy: v => { handy = v; groesse(); }, still: v => { pause = v; }, vor: (s, l = false, q = false, auto = true) => { for (let i = 0; i < s * 60; i++) z = JSON.parse(S.schritt(1 / 60, l, q, auto)); zeichnen(1 / 60); return z; }};
+window.spiel = {komp, STUFEN, set glanzMax(v) { glanzMax = v; groesse(); }, finger, stelle: n => { festBis = Infinity; stelle(n); }, automatik: () => { festBis = 0; }, get stufe() { return stufe; }, hoch: n => { hochNr = n; }, signal, tafel, ton, tasten: (l, q, f) => { an.l = l; an.r = q; zieht = f; }, S, szene, kam, KAMERAS, glanz, r, setzeKamera, wecken, teil, lampen, get z() { return z; }, get fps() { return mess.fps; }, selbst: v => spieltSelbst(v), handy: v => { handy = v; groesse(); }, still: v => { pause = v; }, vor: (s, l = false, q = false, auto = true) => { for (let i = 0; i < s * 60; i++) z = JSON.parse(S.schritt(1 / 60, l, q, auto)); zeichnen(1 / 60); return z; }};
 $('laden').remove(); requestAnimationFrame(lauf);

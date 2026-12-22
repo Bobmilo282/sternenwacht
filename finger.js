@@ -1,6 +1,8 @@
 // Bedienung am Handy: linke und rechte Bildschirmhaelfte = Flipper, Finger halten = Feder spannen, Handy schuetteln = ruetteln.
 export const TOUCH = matchMedia('(pointer: coarse)').matches || /[?&]handy/.test(location.search);
-export const brummt = ms => { try { ruhe = performance.now() + ms + 90; navigator.vibrate?.(ms); } catch { /* ohne Vibration */ } };
+// In der Spielestube-App: eigenes Fenster, Vibration nach der Einstellung der App
+export const APP = /SpielestubeApp/.test(navigator.userAgent), STILL = /ohneVibration/.test(navigator.userAgent);
+export const brummt = ms => { if (STILL) return; try { ruhe = performance.now() + ms + 90; navigator.vibrate?.(ms); } catch { /* ohne Vibration */ } };
 let ruhe = 0;                                      // eigene Vibration nicht fuer Schuetteln halten
 // g: {zustand(), flipper(seite, an), feder(an), start(), wecken(), ruetteln(richtung), weiter()}; flaeche = Bereich zum Tippen
 export function finger(flaeche, g) {

@@ -49,17 +49,18 @@ export class Signal {
 // ---------- Leuchtanzeige unter den Flippern
 export class Tafel {
   constructor(szene) {
-    const c = this.c = document.createElement('canvas'); c.width = 1408; c.height = 224; this.t = new THREE.CanvasTexture(c); this.t.colorSpace = THREE.SRGBColorSpace; this.t.anisotropy = 8;
-    const g = new THREE.Group(), kasten = new THREE.Mesh(new THREE.BoxGeometry(7.9, 1.32, .16), new THREE.MeshStandardMaterial({ color: 0x15171f, roughness: .45, metalness: .5 })), bild = new THREE.Mesh(new THREE.PlaneGeometry(7.54, 1.2), new THREE.MeshBasicMaterial({ map: this.t, toneMapped: false })); bild.position.z = .09; g.add(kasten, bild); g.position.set(4.62, .82, 19.66); g.rotation.x = -1.48; szene.add(g); this.g = g; this.alt = ''; this.jetzt = { text: '', zahl: 0, farbe: '#fff', tank: -1 };
+    const c = this.c = document.createElement('canvas'); c.width = 1408; c.height = 144; this.t = new THREE.CanvasTexture(c); this.t.colorSpace = THREE.SRGBColorSpace; this.t.anisotropy = 8;
+    // Liegt unterhalb des V-foermigen Auslaufs (der reicht bis z = 19.62)
+    const g = new THREE.Group(), kasten = new THREE.Mesh(new THREE.BoxGeometry(7.8, .8, .1), new THREE.MeshStandardMaterial({ color: 0x15171f, roughness: .45, metalness: .5 })), bild = new THREE.Mesh(new THREE.PlaneGeometry(7.54, .771), new THREE.MeshBasicMaterial({ map: this.t, toneMapped: false })); bild.position.z = .055; g.add(kasten, bild); g.position.set(4.62, .9, 20.16); g.rotation.x = -1.48; szene.add(g); this.g = g; this.alt = ''; this.jetzt = { text: '', zahl: 0, farbe: '#fff', tank: -1 };
   }
   bild(z, zeit) {
     const [wort, zahl] = z.anzeige, blink = Math.sin(zeit * 9) > 0, tank = z.mission ? Math.max(0, Math.min(20, Math.ceil(z.tank / 5))) : -1; let text, zahlDa = 0, farbe = '#' + FARBE[z.anzeige[0] === 'RAFFKE' ? 'raffke' : z.ziel].toString(16).padStart(6, '0');
     if (z.vorbei) { text = z.punkte ? 'SPIEL VORBEI' : 'STERNENWACHT'; farbe = '#ffcf5a'; if (Math.floor(zeit / 2.5) % 2) text = this.hinweis; } else if (z.meldung) { text = z.meldung.toUpperCase(); farbe = '#f3ecd8'; } else if (z.bereit) { text = this.abschuss; farbe = '#f3ecd8'; } else { text = wort; zahlDa = zahl; }
     const rot = tank >= 0 && z.tank < 15 && blink, k = [text, zahlDa, farbe, tank, rot].join('|'); this.jetzt = { text, zahl: zahlDa, farbe, tank }; if (k === this.alt) return; this.alt = k;
-    const c = this.c.getContext('2d'), B = this.c.width, H = this.c.height; c.fillStyle = '#04060b'; c.fillRect(0, 0, B, H); const hoch = tank >= 0 ? 178 : H, frei = B - 70 - (zahlDa ? 210 : 0); let p = 168; c.textBaseline = 'middle'; c.font = `800 ${p}px "Segoe UI",Arial,sans-serif`; const w = c.measureText(text).width; if (w > frei) { p = p * frei / w | 0; c.font = `800 ${p}px "Segoe UI",Arial,sans-serif`; }
+    const c = this.c.getContext('2d'), B = this.c.width, H = this.c.height; c.fillStyle = '#04060b'; c.fillRect(0, 0, B, H); const hoch = tank >= 0 ? 116 : H, frei = B - 70 - (zahlDa ? 210 : 0); let p = tank >= 0 ? 116 : 128; c.textBaseline = 'middle'; c.font = `800 ${p}px "Segoe UI",Arial,sans-serif`; const w = c.measureText(text).width; if (w > frei) { p = p * frei / w | 0; c.font = `800 ${p}px "Segoe UI",Arial,sans-serif`; }
     c.shadowColor = farbe; c.shadowBlur = 16; c.fillStyle = farbe; c.textAlign = 'center'; c.fillText(text, zahlDa ? 35 + frei / 2 : B / 2, hoch / 2 + 4);
-    if (zahlDa) { c.font = '800 176px "Segoe UI",Arial,sans-serif'; c.fillStyle = '#fff'; c.shadowColor = '#fff'; c.fillText(zahlDa, B - 130, hoch / 2 + 2); } c.shadowBlur = 0;
-    if (tank >= 0) for (let i = 0; i < 20; i++) { c.fillStyle = i < tank ? (rot ? '#ff4a30' : z.tank < 15 ? '#8a2418' : '#ffb52e') : '#1b2134'; c.fillRect(40 + i * 66.6, 188, 56, 24); }
+    if (zahlDa) { c.font = '800 118px "Segoe UI",Arial,sans-serif'; c.fillStyle = '#fff'; c.shadowColor = '#fff'; c.fillText(zahlDa, B - 130, hoch / 2 + 4); } c.shadowBlur = 0;
+    if (tank >= 0) for (let i = 0; i < 20; i++) { c.fillStyle = i < tank ? (rot ? '#ff4a30' : z.tank < 15 ? '#8a2418' : '#ffb52e') : '#1b2134'; c.fillRect(40 + i * 66.6, 122, 56, 15); }
     c.fillStyle = '#04060b38'; for (let i = 0; i < B; i += 5) c.fillRect(i, 0, 1, H); for (let i = 0; i < H; i += 5) c.fillRect(0, i, B, 1); this.t.needsUpdate = true;
   }
 }
