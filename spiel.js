@@ -184,6 +184,11 @@ for (let i = 0; i < 54; i++) { const u = i / 53; mm.makeTranslation((850 - 630 *
 const ton = new Ton(); let stumm = false;
 
 // ---------- Leuchtende Ziele und Leuchtanzeige
+// Abweiser ueber den Aussenbahnen (Masse wie in plan.py, 7 = halbe Wandstaerke)
+for (const p of [[[25, 1220], [51, 1310], [25, 1396]], [[900, 1310], [874, 1345], [900, 1420]]]) {
+  const f = new THREE.Shape(p.map(([x, y]) => new THREE.Vector2(x / 100, y / 100))), g = new THREE.ExtrudeGeometry(f, {depth: .2, bevelSize: .015, bevelThickness: .015, bevelSegments: 2}); g.rotateX(Math.PI / 2);
+  const o = new THREE.Mesh(g, teil('Fest__Pfosten').material); o.position.y = .23; szene.add(o);
+}
 const signal = new Signal(szene, teil), tafel = new Tafel(szene); for (const n of ['Fest__Gelb', 'Fest__Kartenpapier', 'Fest__Tinte', 'Fest__Tinte_rot']) { const o = teil(n); if (o) o.visible = false; } tafel.hinweis = TOUCH ? 'TIPPEN' : 'LEERTASTE'; tafel.abschuss = TOUCH ? 'FINGER HALTEN' : 'LEERTASTE HALTEN';
 
 // ---------- Tasten
@@ -196,7 +201,7 @@ addEventListener('keydown', e => {
   else if (e.code === 'Enter') S.start();
   else if (e.code === 'KeyQ' || e.code === 'KeyE') tilten(e.code === 'KeyQ' ? 1 : -1);
   else if (/^Digit[1-5]$/.test(e.code)) setzeKamera(+e.code[5]);
-  else if (e.code === 'KeyH') { handy = !handy; groesse(); } else if (e.code === 'KeyM') { stumm = !stumm; ton.stumm(stumm); }
+  else if (e.code === 'KeyH') { handy = !handy; groesse(); } else if (e.code === 'KeyM') { stumm = !stumm; ton.stumm(stumm); } else if (e.code === 'KeyN') musikWeiter();
   else if (e.code === 'KeyO') spieltSelbst(!selbst); else if (e.code === 'KeyT') $('hilfe').hidden = !$('hilfe').hidden;
 });
 addEventListener('keyup', e => { if (LINKS.includes(e.code)) an.l = false; else if (RECHTS.includes(e.code)) an.r = false; else if (e.code === 'Space' && zieht) { zieht = false; S.feder(zug); zug = 0; } });
@@ -215,7 +220,10 @@ finger($('bild'), {
 });
 let leer = false; addEventListener('keydown', e => { if (e.code === 'Space') leer = true; }, true); addEventListener('keyup', e => { if (e.code === 'Space') leer = false; });
 $('pause').onclick = () => { ton.wecken(); halte(!angehalten); }; $('tonknopf').onclick = () => { ton.wecken(); stumm = !stumm; ton.stumm(stumm); $('tonknopf').classList.toggle('aus', stumm); };
-let ansageZeit; $('ansicht').onclick = () => { hochNr = (hochNr + 1) % HOCH.length; localStorage.sternAnsicht = hochNr; const a = $('ansage'); a.textContent = (kam.aspect >= 1 ? QUER : HOCH)[hochNr].name; a.hidden = false; clearTimeout(ansageZeit); ansageZeit = setTimeout(() => { a.hidden = true; }, 1200); };
+let ansageZeit; const ansagen = t => { const a = $('ansage'); a.textContent = t; a.hidden = false; clearTimeout(ansageZeit); ansageZeit = setTimeout(() => { a.hidden = true; }, 1200); };
+$('ansicht').onclick = () => { hochNr = (hochNr + 1) % HOCH.length; localStorage.sternAnsicht = hochNr; ansagen((kam.aspect >= 1 ? QUER : HOCH)[hochNr].name); };
+// Musik an, leise, aus: getrennt von den Geraeuschen, bleibt gemerkt
+const musikBild = () => { $('musikknopf').dataset.art = ton.musik.art; }, musikWeiter = () => { ton.wecken(); ansagen({ an: 'Musik an', leise: 'Musik leise', aus: 'Musik aus' }[ton.musik.weiter()]); musikBild(); }; $('musikknopf').onclick = musikWeiter; musikBild();
 // Zurueck-Taste in der App: haelt ein laufendes Spiel erst an (true), sonst darf das Fenster zugehen
 window.zurueck = () => { if (!z || z.vorbei || angehalten) return false; halte(true); return true; }; if (APP) { $('zeigen').style.display = 'none'; $('pausentext').firstElementChild.append(document.createElement('br'), 'Zurück-Taste: Spiel verlassen'); }
 document.addEventListener('visibilitychange', () => { if (document.hidden && z && !z.vorbei) halte(true); });
