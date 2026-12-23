@@ -49,7 +49,7 @@ export class Musik {
     const n = { rang: z.rang, vorbei: z.vorbei, punkte: z.punkte, bilder: z.bilder.join(), kugel: z.kugel, mission: z.mission, k: z.k.length, bereit: z.bereit, tilt: z.tilt }, a = this.alt; this.alt = n; if (!this.aktiv || !a) return null; const T = new Set(z.toene), klopf = [];
     const neu = (a.vorbei && !n.vorbei) || (!n.vorbei && n.punkte < a.punkte), los = (m, r, t) => this.spiele(m, r, t); let hart = false;
     if (neu) { this.einstieg = 0; this.kurz && (this.kurz.rang = 0); los('start', 8); hart = true; }
-    else if (!a.vorbei && n.vorbei) { const best = +(this.sp?.sternBest ?? 0); this.stopp(.5); const t = this.c.currentTime + .75; this.kurz = null; if (los('ende' + a.rang, 9, t) && best > 0 && n.punkte > best) { const X = this.K['ende' + a.rang], d = this.puffer.get('best'); if (d) this.quelle('best', d, t + X.l + .35, this.pegel); } if (this.sp && n.punkte > best) this.sp.sternBest = n.punkte; }
+    else if (!a.vorbei && n.vorbei) { const best = this.bestwert?.() ?? Infinity; this.stopp(.5); const t = this.c.currentTime + .75; this.kurz = null; if (los('ende' + a.rang, 9, t) && n.punkte > best) { const X = this.K['ende' + a.rang], d = this.puffer.get('best'); if (d) this.quelle('best', d, t + X.l + .35, this.pegel); } }
     else if (!n.vorbei) {
       const bild = z.bilder.find(b => !a.bilder.split(',').includes(b)), M = MISSION[a.mission] ?? 'asteroiden';
       if (n.rang > a.rang) { if (los('ruf_rang' + n.rang, 7)) klopf.push([0, 1], [.52, .8], [2.6, 1]); this.hole('rang' + n.rang); }

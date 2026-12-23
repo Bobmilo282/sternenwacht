@@ -1,6 +1,7 @@
 import { Ton } from './ton.js';
 import { Signal, Tafel } from './signal.js';
 import { TOUCH, APP, finger, brummt } from './finger.js';
+import { Kopf, BILDER } from './kopf.js';
 import * as THREE from 'three';
 import {GLTFLoader} from './lib/jsm/loaders/GLTFLoader.js';
 import {OrbitControls} from './lib/jsm/controls/OrbitControls.js';
@@ -46,6 +47,7 @@ const KAMERAS = {
   3: {folgt: true, o: [0, 17.5, 12.5], h: 32, v: 27},
   4: {o: [5, 8.6, 32.5], z: [5, 0, 15.6], h: 42, v: 34},
   5: {frei: true, h: 28, v: 34},
+  6: {o: [5, 30, 52], z: [5, 5.8, 6], h: 22, v: 41, kopf: true},
 };
 // Ansichten am Handy: immer ist die ganze Breite samt Seitenleisten zu sehen, die Kamera wandert nur hoch und runter
 const HOCH = [{name: 'Nah', weit: 26}, {name: 'Von oben', o: [48, 10]}, {name: 'Flach', o: [14, 14.5]}], BREIT = 11;
@@ -113,11 +115,13 @@ function kamera(dt, z) {
   if (k.frei) maus.update();
 }
 
+const blick = (dt, z) => { kamera(dt, z); kopf.kamera(kam, 2 * $('anzeige').offsetHeight / rahmen.clientHeight / 2, rahmen.clientWidth, rahmen.clientHeight); };
+
 // ---------- Laden
 // tisch.glb.gz: dasselbe Modell, nur verlustfrei gepackt
 async function tisch() { const q = await fetch('tisch.glb.gz'); let b = await q.arrayBuffer(); const k = new Uint8Array(b, 0, 2); if (k[0] === 31 && k[1] === 139) b = await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); return new GLTFLoader().parseAsync(b, ''); }
 const tl = new THREE.TextureLoader(), laden = u => fetch(u).then(q => q.json());
-const [glb, info, sterne, lichtbild] = await Promise.all([tisch(), laden('teile.json'), laden('sterne.json'), tl.loadAsync('licht.jpg')]);
+const [glb, info, sterne, lichtbild, kopfGlb, kopfMass, ...kopfBild] = await Promise.all([tisch(), laden('teile.json'), laden('sterne.json'), tl.loadAsync('licht.jpg'), fetch('kopf/kopf.glb').then(q => q.arrayBuffer()).then(b => new GLTFLoader().parseAsync(b, '')), laden('kopf/kopf.json'), ...BILDER.map(n => tl.loadAsync(`kopf/kopf_${n}.webp`))]);
 lichtbild.colorSpace = THREE.SRGBColorSpace; lichtbild.channel = 1; lichtbild.anisotropy = 8;
 const teil = n => glb.scene.getObjectByName(n), lampen = [], durchsichtig = {};
 szene.add(glb.scene); glb.scene.updateMatrixWorld(true);
@@ -182,6 +186,7 @@ for (let i = 0; i < 54; i++) { const u = i / 53; mm.makeTranslation((850 - 630 *
 
 // ---------- Ton: alles gerechnet, siehe ton.js und klanglabor
 const ton = new Ton(); let stumm = false;
+const kopf = new Kopf(szene, kopfGlb, kopfMass, Object.fromEntries(BILDER.map((n, i) => [n, kopfBild[i]])), ton); ton.musik.bestwert = () => selbst ? Infinity : kopf.bestwert;
 
 // ---------- Leuchtende Ziele und Leuchtanzeige
 // Abweiser ueber den Aussenbahnen (Masse wie in plan.py, 7 = halbe Wandstaerke)
@@ -195,12 +200,13 @@ const signal = new Signal(szene, teil), tafel = new Tafel(szene); for (const n o
 const an = {l: false, r: false}; let zug = 0, zieht = false, selbst = false, z = null, stoss = [0, 0], pause = false;
 const LINKS = ['ArrowLeft', 'KeyA', 'ShiftLeft'], RECHTS = ['ArrowRight', 'KeyD', 'ShiftRight'];
 addEventListener('keydown', e => {
-  ton.wecken(); if (e.repeat) { if (e.code === 'Space') e.preventDefault(); return; }
+  ton.wecken(); if (kopf.name && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); if (e.code === 'ArrowLeft') kopf.buchstabe(-1); else if (e.code === 'ArrowRight') kopf.buchstabe(1); else if (e.repeat || kopf.t < kopf.fest) return; else if (e.code === 'Space' || e.code === 'Enter') kopf.weiter(); else if (e.code === 'Backspace') kopf.stelle(kopf.name.i - 1); else if (e.key.length === 1) kopf.tippe(e.key); return; }
+  if (e.repeat) { if (e.code === 'Space') e.preventDefault(); return; }
   if (LINKS.includes(e.code)) { an.l = true; ton.spiele('taste', 0, .8); } else if (RECHTS.includes(e.code)) { an.r = true; ton.spiele('taste', 10, .8); }
-  else if (e.code === 'Space') { e.preventDefault(); if (z?.vorbei) S.start(); else zieht = true; }
-  else if (e.code === 'Enter') S.start();
+  else if (e.code === 'Space') { e.preventDefault(); if (z?.vorbei) starten(); else { kopf.eilig = true; zieht = true; } }
+  else if (e.code === 'Enter') starten();
   else if (e.code === 'KeyQ' || e.code === 'KeyE') tilten(e.code === 'KeyQ' ? 1 : -1);
-  else if (/^Digit[1-5]$/.test(e.code)) setzeKamera(+e.code[5]);
+  else if (/^Digit[1-6]$/.test(e.code)) setzeKamera(+e.code[5]);
   else if (e.code === 'KeyH') { handy = !handy; groesse(); } else if (e.code === 'KeyM') { stumm = !stumm; ton.stumm(stumm); } else if (e.code === 'KeyN') musikWeiter();
   else if (e.code === 'KeyO') spieltSelbst(!selbst); else if (e.code === 'KeyT') $('hilfe').hidden = !$('hilfe').hidden;
 });
@@ -214,10 +220,16 @@ function halte(ja) { angehalten = ja; an.l = an.r = zieht = false; zug = 0; ton.
 finger($('bild'), {
   zustand: () => ({frei: maus.enabled, pause: angehalten, vorbei: !z || z.vorbei, bereit: z?.bereit, vorbeiSeit}), wecken: () => ton.wecken(), weiter: () => { halte(false); voll(); },
   flipper: (i, ja) => { const n = i ? 'r' : 'l'; if (ja && !an[n]) { ton.spiele('taste', i ? 10 : 0, .8); if (!z.tilt) brummt(14); } an[n] = ja; },
-  feder: ja => { if (ja) zieht = true; else if (zieht && !leer) { zieht = false; S.feder(zug); zug = 0; brummt(30); } },
-  start: () => { S.start(); voll(); },
+  feder: ja => { if (ja) { kopf.eilig = true; zieht = true; } else if (zieht && !leer) { zieht = false; S.feder(zug); zug = 0; brummt(30); } },
+  start: x => { starten(x); voll(); },
   ruetteln: s => { if (z && !z.vorbei && !z.bereit && !angehalten) tilten(s); },
 });
+// Neues Spiel; steht das Kopfteil noch bei der Abrechnung oder beim Namen, gehoert der Tipp dorthin
+function starten(x = .5) { if (z?.vorbei && kopf.tipp(x)) return; S.start(); }
+// Namen eintragen: grosse Buchstaben unter der Karte, gleiche Bedienung wie die Flipper
+{ const feld = $('eintrag'), B = [...$('buchstaben').children]; kopf.wechsel = () => { const n = kopf.name; feld.hidden = !n; if (!n) return; $('platz').textContent = kopf.neu === 0 ? 'Neuer Bestwert! Dein Name:' : `Platz ${kopf.neu + 1}! Dein Name:`; B.forEach((b, i) => { b.textContent = n.b[i] === ' ' ? '–' : n.b[i]; b.classList.toggle('an', i === n.i); }); $('nameok').textContent = n.i === 2 || (n.bekannt && !n.anders) ? 'Fertig' : 'Weiter'; };
+  B.forEach((b, i) => { b.onclick = () => { ton.wecken(); kopf.stelle(i); b.blur(); }; }); $('nameok').onclick = () => { ton.wecken(); if (kopf.t >= kopf.fest) kopf.weiter(); $('nameok').blur(); };
+  for (const [id, d] of [['namezurueck', -1], ['namevor', 1]]) { let uhr; const halt = () => clearTimeout(uhr), b = $(id); b.onpointerdown = e => { e.preventDefault(); ton.wecken(); kopf.buchstabe(d); const lauf = () => { kopf.buchstabe(d); uhr = setTimeout(lauf, 120); }; halt(); uhr = setTimeout(lauf, 420); }; for (const n of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(n, halt); b.oncontextmenu = e => e.preventDefault(); } }
 let leer = false; addEventListener('keydown', e => { if (e.code === 'Space') leer = true; }, true); addEventListener('keyup', e => { if (e.code === 'Space') leer = false; });
 $('pause').onclick = () => { ton.wecken(); halte(!angehalten); }; $('tonknopf').onclick = () => { ton.wecken(); stumm = !stumm; ton.stumm(stumm); $('tonknopf').classList.toggle('aus', stumm); };
 let ansageZeit; const ansagen = t => { const a = $('ansage'); a.textContent = t; a.hidden = false; clearTimeout(ansageZeit); ansageZeit = setTimeout(() => { a.hidden = true; }, 1200); };
@@ -234,7 +246,7 @@ const zeigen = ja => { $('probenfeld').hidden = !ja; $('zeigen').classList.toggl
 let wartet = 0; const autoKnopf = document.createElement('button'); autoKnopf.id = 'auto'; $('proben').append(autoKnopf);
 function spieltSelbst(ja) { selbst = ja; wartet = 0; autoKnopf.textContent = ja ? 'Spielt selbst: an' : 'Spielt selbst: aus'; autoKnopf.classList.toggle('an', ja); }
 autoKnopf.onclick = () => { spieltSelbst(!selbst); if (angehalten) halte(false); autoKnopf.blur(); }; spieltSelbst(false);
-function autoSpiel(dt) { if (!selbst) return; wartet = z.vorbei || z.bereit ? wartet + dt : 0; if (z.vorbei && wartet > 3) { S.start(); wartet = 0; } else if (z.bereit && !z.vorbei && wartet > 1.2) { S.feder(.8 + Math.random() * .2); wartet = 0; } }
+function autoSpiel(dt) { if (!selbst || kopf.name) return; wartet = z.vorbei || z.bereit ? wartet + dt : 0; if (z.vorbei && wartet > 11) { S.start(); wartet = 0; } else if (z.bereit && !z.vorbei && wartet > 1.2) { S.feder(.8 + Math.random() * .2); wartet = 0; } }
 for (const [t, w] of [['Raffke greift an', 'raffke'], ['Schwarzes Loch', 'loch'], ['Meteorit', 'meteor'], ['Schutzschild', 'schild'], ['Zusatz-Flipper', 'flipper'], ['Planet lädt', 'planet'], ['Zweite Kugel', 'kugeln']]) { const b = document.createElement('button'); b.textContent = t; b.onclick = () => { S.probe(w); b.blur(); }; $('proben').append(b); }
 for (const n of Object.keys(bilder)) { const b = document.createElement('button'); b.textContent = n[0] + n.slice(1).toLowerCase(); b.onclick = () => { wecken(n); b.blur(); }; $('proben').append(b); }
 addEventListener('resize', groesse); stelle(stufe);
@@ -293,7 +305,7 @@ function zeichnen(dt) {
   // Kugeln
   kugeln.forEach(({o, s}, i) => { const k = z.k[i]; o.visible = s.visible = !!k; if (!k) return; const [x, y, h, lage] = k; o.position.set(x / 100, h + (lage === 3 ? 0.2 : 0.26), y / 100);
     const unten = lage === 2 || (lage === 3 && x > 560 && y < 760) ? EBENE : 0, hoehe = Math.max(0, h - unten); s.position.set(x / 100 + 0.05 + hoehe * 0.12, unten + 0.014, y / 100 + 0.05 + hoehe * 0.1); const g = 0.78 + hoehe * 0.35; s.scale.set(g, 1, g); });
-  stoss[0] = nach(stoss[0], 0, 9, dt); stoss[1] = nach(stoss[1], 0, 9, dt); kamera(dt, z); kam.position.x += stoss[0] * 0.5; kam.position.z += stoss[1] * 0.5;
+  stoss[0] = nach(stoss[0], 0, 9, dt); stoss[1] = nach(stoss[1], 0, 9, dt); kopf.bild(dt, z, {nah: (kameraNr === 5 || kameraNr === 6) && !handy, selbst, frei: maus.enabled}); blick(dt, z); kam.position.x += stoss[0] * 0.5; kam.position.z += stoss[1] * 0.5;
   // Spiegelung in der Kugel: jedes Mal nur eine der sechs Wuerfelseiten, damit die Last gleichmaessig bleibt
   const sp = STUFEN[stufe].s; if (sp && z.k.length && bildNr++ % sp === 0) {
     const p = kugeln[0].o; auge.position.copy(p.position); auge.updateMatrixWorld(true); kugeln.forEach(k => { k.o.visible = false; }); szene.background = szene.environment;
@@ -305,8 +317,8 @@ function zeichnen(dt) {
   { const a = tafel.jetzt, t = a.text + '|' + a.zahl + '|' + a.farbe + '|' + a.tank; if (t !== seitenAlt) { seitenAlt = t; $('seite').style.color = a.farbe; $('seitenwort').textContent = a.text; { const w = $('seitenwort'), n = Math.max(1, ...w.textContent.split(/\s+/).map(t => t.length)); w.style.fontSize = n > 9 ? (9.5 / n).toFixed(2) + 'em' : ''; }      // lange Woerter kleiner, damit sie nicht in den Tisch ragen
   $('seitenzahl').textContent = a.zahl || ''; $('seitentank').hidden = a.tank < 0; $('seitentank').firstChild.style.width = a.tank * 5 + '%'; } }
   // Anzeige; die Hilfe klappt beim Spielstart zu, damit sie die Leuchtanzeige nicht verdeckt
-  $('ueber').hidden = !z.vorbei; $('seite').style.visibility = z.vorbei ? 'hidden' : ''; if (warVorbei && !z.vorbei) $('hilfe').hidden = true; if (!warVorbei && z.vorbei) vorbeiSeit = performance.now(); warVorbei = z.vorbei;
-  $('punkte').textContent = z.punkte.toLocaleString('de-DE'); $('stand').innerHTML = z.vorbei ? (TOUCH ? 'Tippen: neues Spiel' : 'Leertaste: neues Spiel') : `Kugel ${z.kugel} · ${z.rangName}`;
+  $('ueber').hidden = !z.vorbei || !!kopf.name; $('seite').style.visibility = z.vorbei ? 'hidden' : ''; if (warVorbei && !z.vorbei) $('hilfe').hidden = true; if (!warVorbei && z.vorbei) vorbeiSeit = performance.now(); warVorbei = z.vorbei;
+  $('punkte').textContent = z.punkte.toLocaleString('de-DE'); $('stand').innerHTML = z.vorbei ? (kopf.name ? 'Trag dich ein' : kopf.phase === 'ende' ? 'Spiel vorbei' : TOUCH ? 'Tippen: neues Spiel' : 'Leertaste: neues Spiel') : `Kugel ${z.kugel} · ${z.rangName}`;
 }
 let alt = performance.now(), mess = {n: 0, t: 0, lang: 0, fps: 0, anteil: 0};
 // Gezaehlt werden die verspaeteten Bilder (laenger als 21 ms), denn die sieht man als Ruckeln, auch wenn der Durchschnitt noch gut aussieht.
@@ -323,8 +335,8 @@ function passeAn() {
 function lauf(jetzt) {
   requestAnimationFrame(lauf); const abstand = jetzt - alt, dt = Math.min(0.05, abstand / 1000); alt = jetzt; if (pause) return;
   mess.n++; mess.t += abstand / 1000; if (abstand > 21) mess.lang++; if (mess.t > 1) { mess.fps = mess.n / mess.t; mess.anteil = mess.lang / mess.n; mess.n = mess.t = mess.lang = 0; passeAn(); }
-  if (angehalten) { kamera(dt, z); komp.render(dt); return; }
-  z = JSON.parse(S.schritt(dt, an.l, an.r, selbst)); autoSpiel(dt); if (TOUCH) for (const [n] of z.er) if (n === 'pilz' || n === 'schleuder' || n === 'krater') { brummt(10); break; } ton.bild(z, dt, zug); zeichnen(dt);
+  if (angehalten) { blick(dt, z); komp.render(dt); return; }
+  z = JSON.parse(S.schritt(dt, an.l, an.r, selbst)); autoSpiel(dt); if (TOUCH) for (const [n] of z.er) if (n === 'pilz' || n === 'schleuder' || n === 'krater') { brummt(10); break; } { let s = 0; for (const l of lampen) if (l) { s += l.h; if (l.an ? l.h < .3 : l.h > .6) { l.an = !l.an; const j = performance.now(), blinkt = j - (l.zuletzt ?? -9e9) < 1600; l.zuletzt = j; ton.geschaltet = blinkt && ton.geschaltet !== 1 ? 2 : 1; } } ton.hell = s; } ton.bild(z, dt, zug); zeichnen(dt);
 }
-window.spiel = {komp, STUFEN, set glanzMax(v) { glanzMax = v; groesse(); }, finger, stelle: n => { festBis = Infinity; stelle(n); }, automatik: () => { festBis = 0; }, get stufe() { return stufe; }, hoch: n => { hochNr = n; }, signal, tafel, ton, tasten: (l, q, f) => { an.l = l; an.r = q; zieht = f; }, S, szene, kam, KAMERAS, glanz, r, setzeKamera, wecken, teil, lampen, get z() { return z; }, get fps() { return mess.fps; }, selbst: v => spieltSelbst(v), handy: v => { handy = v; groesse(); }, still: v => { pause = v; }, vor: (s, l = false, q = false, auto = true) => { for (let i = 0; i < s * 60; i++) z = JSON.parse(S.schritt(1 / 60, l, q, auto)); zeichnen(1 / 60); return z; }};
+window.spiel = {kopf, komp, STUFEN, set glanzMax(v) { glanzMax = v; groesse(); }, finger, stelle: n => { festBis = Infinity; stelle(n); }, automatik: () => { festBis = 0; }, get stufe() { return stufe; }, hoch: n => { hochNr = n; }, signal, tafel, ton, tasten: (l, q, f) => { an.l = l; an.r = q; zieht = f; }, S, szene, kam, KAMERAS, glanz, r, setzeKamera, wecken, teil, lampen, get z() { return z; }, get fps() { return mess.fps; }, selbst: v => spieltSelbst(v), handy: v => { handy = v; groesse(); }, still: v => { pause = v; }, vor: (s, l = false, q = false, auto = true) => { for (let i = 0; i < s * 60; i++) z = JSON.parse(S.schritt(1 / 60, l, q, auto)); zeichnen(1 / 60); return z; }};
 $('laden').remove(); requestAnimationFrame(lauf);

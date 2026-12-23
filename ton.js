@@ -2,6 +2,7 @@
 import { SR, Rollen, ausgang } from './klanglabor/klang.js';
 import { Tisch } from './klanglabor/tisch.js';
 import { Musik } from './musik.js';
+import { Strom } from './klanglabor/strom.js';
 const AUF = 1.5, AB = 1.3;
 const LAUT = { rasselA1: .18, rasselA2: .39, rasselA3: .57, rasselB1: .18, rasselB2: .39, rasselB3: .57, loewe: 0.6, schwan: 0.5, pegasus: 0.5, skorpion: 0.75, walfisch: 0.45, treffer: 0.8, arm: .6, rad: .75, klappe: .8, stempel: .85, stempelab: .7, fallziel: .8, bank: 0.85, zufuhr: 0.75, start: 1, ende: .85, ruck: 0.75, tilt: 0.65, kuppel: .5, taste: .45, pilz: 1, krater: .95, schleuder: 1.2, rueckstoss: 1.1, auswurf: 1, ausstoss: 1.15, fall: 1, abschuss: 1.05, spannen: 1.1, licht: .6, ziel: .75, mission: .7, geschafft: .75, rang: .85, jackpot: .85, klopfer: .95, verloren: .9, wurmloch: 0.75, tor: 0.6, rampe: .8, planet: 0.7, schild: .8, schnuppe: 1.1, meteor: .85, raffke: .7, drache: 0.45, gummi: .4, metall: .4, kugeln: .6, tock: .7, klick: .55, dreh: .6, wumm: .6 };
 const SCHWER = new Set(['treffer', 'bank', 'stempel', 'ruck', 'tilt', 'loewe', 'skorpion', 'aufL', 'aufR', 'abL', 'abR', 'pilz', 'krater', 'schleuder', 'rueckstoss', 'auswurf', 'ausstoss', 'fall', 'wurmloch', 'planet', 'abschuss', 'klopfer', 'wumm', 'meteor']);
@@ -39,9 +40,13 @@ export class Ton {
   einmal(n, sperre, ...r) { const t = this.c.currentTime; if (t - (this.zuletzt[n] ?? -9) < sperre) return; this.zuletzt[n] = t; this.spiele(n, ...r); }
   bild(z, dt, zug) {
     if (!this.c || this.c.state !== 'running') return;
+    if (this.strom) this.strom.bild(this.hell ?? 0, z, dt); else if (this.fertig) this.strom = new Strom(this.c, this.leise, this.vorrat);   // Trafo, Lampen, Wackelkontakte
+    if (this.geschaltet) { const b = this.geschaltet === 2; this.einmal(b ? 'schrittwerk' : 'relais', .09, 3.5 + 3 * Math.random(), (b ? .10 : .13) * (.6 + .7 * Math.random()), .02 * Math.random(), .9 + .2 * Math.random()); this.geschaltet = 0; }   // 2 = Blinkgeber
+    { const k = z.mission ? Math.round(z.tank / 2.5) : 0; if (this.tankstand != null && k !== this.tankstand && Math.random() > .06) this.einmal('schrittwerk', .05, 4.7, .16 * (.6 + .7 * Math.random()), 0, .9 + .2 * Math.random()); this.tankstand = k; }
+    if (z.er.some(e => ['pilz', 'krater', 'schleuder'].includes(e[0]))) this.strom?.last(z.er.some(e => e[0] === 'schleuder') ? 1 : .7);
     for (const [n, [w, da]] of Object.entries(z.f)) {                                                        // Flipper: Anzug beim Losschlagen, Rueckfall beim Aufsetzen
       const auf = Math.abs(w) > .03, S = n.endsWith('R') ? 'R' : 'L', x = S === 'L' ? 3.3 : 6.7, f = this.flip[n] ??= { auf: false }; if (!da) { f.auf = auf; continue; }
-      const klein = !['UL', 'UR', 'FL', 'FR', 'L', 'R'].includes(n); if (auf && !f.auf) { const schwach = Math.random() < .07 ? .6 : 1; this.spiele('auf' + S, x, AUF * schwach * (klein ? .45 : 1), 0, klein ? 1.18 : 1); if (Math.random() < .5) this.spiele('glas', x, .02 + .06 * Math.random(), .012); if (!klein) f.b = this.brumm(x); }
+      const klein = !['UL', 'UR', 'FL', 'FR', 'L', 'R'].includes(n); if (auf && !f.auf) { const schwach = Math.random() < .07 ? .6 : 1; this.spiele('auf' + S, x, AUF * schwach * (klein ? .45 : 1), 0, klein ? 1.18 : 1); if (Math.random() < .5) this.spiele('glas', x, .02 + .06 * Math.random(), .012); if (!klein) { f.b = this.brumm(x); this.strom?.last(.8); } }
       if (!auf && f.auf) { this.spiele('ab' + S, x, AB * (klein ? .4 : 1), 0, klein ? 1.18 : 1); if (Math.random() < .3) this.spiele('ab' + S, x, AB * .22, .05 + .03 * Math.random()); if (f.b) { f.b.v.gain.setTargetAtTime(0, this.c.currentTime, .01); f.b.q.stop(this.c.currentTime + .1); f.b = null; } } f.auf = auf;
     }
     for (const [art, w, x, y] of z.st) { const g = Math.min(1.15, Math.pow(w / 1700, 1.25)); if (g < .06) continue; const m = x / 100; if (g > .85) this.einmal("wumm", .12, m, (g - .6) * 1.2, 0, .92 + .16 * Math.random());

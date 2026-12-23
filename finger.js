@@ -13,7 +13,7 @@ export function finger(flaeche, g) {
     if (z.vorbei) { unten.set(e.pointerId, performance.now() - z.vorbeiSeit > 900 ? 'S' : '-'); return; }
     const r = flaeche.getBoundingClientRect(); unten.set(e.pointerId, z.bereit ? 'F' : e.clientX - r.left < r.width / 2 ? 'L' : 'R'); stand();
   });
-  const los = e => { const w = unten.get(e.pointerId); if (!w) return; unten.delete(e.pointerId); g.wecken(); if (e.type === 'pointerup') { if (w === 'S' && ![...unten.values()].includes('S')) { sensor(); g.start(); } if (w === 'P') g.weiter(); } stand(); };
+  const los = e => { const w = unten.get(e.pointerId); if (!w) return; unten.delete(e.pointerId); g.wecken(); if (e.type === 'pointerup') { if (w === 'S' && ![...unten.values()].includes('S')) { sensor(); const r = flaeche.getBoundingClientRect(); g.start((e.clientX - r.left) / r.width); } if (w === 'P') g.weiter(); } stand(); };
   addEventListener('pointerup', los); addEventListener('pointercancel', los); addEventListener('blur', () => { unten.clear(); stand(); });
   flaeche.addEventListener('contextmenu', e => e.preventDefault());
   // Schuetteln: nur Bewegung in der Bildebene zaehlt, Tippen drueckt nach hinten und loest darum nichts aus
